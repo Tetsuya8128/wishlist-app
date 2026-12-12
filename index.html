@@ -6,6 +6,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="ウィッシュリスト">
   <title>ウィッシュリスト</title>
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23121317'/%3E%3Cpath d='M22 18h20v29l-10-8-10 8z' fill='none' stroke='%23fff' stroke-width='3.5' stroke-linejoin='round'/%3E%3C/svg%3E">
   <style>
     :root {
       --bg: #f6f7f9;
@@ -26,7 +28,7 @@
       font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding-bottom: 88px;
+      padding-bottom: 24px;
     }
 
     header {
@@ -151,22 +153,6 @@
       border-radius: 999px;
       background: var(--sub-bg);
       color: var(--sub-text);
-    }
-
-    .fab {
-      position: fixed;
-      right: 20px;
-      bottom: 24px;
-      height: 52px;
-      padding: 0 20px;
-      border-radius: 999px;
-      border: none;
-      background: var(--accent);
-      color: #fff;
-      font-size: 15px;
-      font-weight: 600;
-      box-shadow: 0 8px 20px rgba(0,0,0,0.18);
-      cursor: pointer;
     }
 
     .empty {
@@ -314,12 +300,10 @@
 
   <main class="grid" id="grid"></main>
 
-  <button class="fab" onclick="openModal()">＋ 追加</button>
-
-  <!-- 追加・編集モーダル -->
+  <!-- 編集モーダル -->
   <div class="modal-backdrop" id="modal">
     <div class="modal">
-      <h2 id="modalTitle">欲しいものを追加</h2>
+      <h2 id="modalTitle">編集</h2>
 
       <div class="field">
         <label>名前</label>
@@ -344,14 +328,14 @@
       </div>
 
       <div class="actions">
-        <button class="btn btn-danger" id="deleteBtn" onclick="removeItem()" style="display:none;">削除</button>
+        <button class="btn btn-danger" id="deleteBtn" onclick="removeItem()">削除</button>
         <button class="btn" onclick="closeModal()">キャンセル</button>
         <button class="btn btn-primary" id="saveBtn" onclick="saveItem()">保存</button>
       </div>
     </div>
   </div>
 
-  <!-- 接続設定モーダル -->
+  <!-- 接続設定モーダル（端末のlocalStorageに保存するためGitHubに秘密情報を載せずに済みます） -->
   <div class="modal-backdrop" id="configModal">
     <div class="modal">
       <h2>GAS API 接続設定</h2>
@@ -400,6 +384,7 @@
           redirect: 'follow'
         });
       } else {
+        // GASはOPTIONSプリフライト非対応のため text/plain で送信する
         res = await fetch(url, {
           method: 'POST',
           redirect: 'follow',
@@ -451,7 +436,7 @@
       summary.textContent = `${items.length}件（買切 ${formatYen(oneTimeTotal)} / 月額 ${formatYen(subTotal)}）`;
 
       if (items.length === 0) {
-        grid.innerHTML = '<div class="empty">まだ登録がありません。<br>右下の「＋ 追加」から登録できます。</div>';
+        grid.innerHTML = '<div class="empty">まだ登録がありません。<br>Geminiチャットで「〇〇が欲しい」と伝えると登録されます。</div>';
         return;
       }
 
@@ -520,19 +505,19 @@
       reader.readAsDataURL(file);
     }
 
-    function openModal(rowNumber = null) {
+    function openModal(rowNumber) {
+      const item = items.find(i => i.rowNumber === rowNumber);
+      if (!item) return;
+
       editingRow = rowNumber;
-      const item = rowNumber ? items.find(i => i.rowNumber === rowNumber) : null;
-
-      document.getElementById('modalTitle').textContent = item ? '編集' : '欲しいものを追加';
-      document.getElementById('itemName').value = item ? item.name : '';
-      document.getElementById('itemPrice').value = item ? item.price : '';
-      document.getElementById('itemIsSub').checked = item ? item.isSub : false;
+      document.getElementById('modalTitle').textContent = '編集';
+      document.getElementById('itemName').value = item.name;
+      document.getElementById('itemPrice').value = item.price;
+      document.getElementById('itemIsSub').checked = item.isSub;
       document.getElementById('itemFile').value = '';
-      document.getElementById('itemUrl').value = (item && item.image && !item.image.startsWith('data:')) ? item.image : '';
-      document.getElementById('deleteBtn').style.display = item ? 'block' : 'none';
+      document.getElementById('itemUrl').value = (item.image && !item.image.startsWith('data:')) ? item.image : '';
 
-      setPreview(item ? item.image : '');
+      setPreview(item.image);
       updatePriceLabel();
       document.getElementById('modal').classList.add('open');
     }
@@ -548,8 +533,9 @@
     }
 
     async function saveItem() {
+      if (!editingRow) return;
       const payload = {
-        action: editingRow ? 'update' : 'add',
+        action: 'update',
         rowNumber: editingRow,
         name: document.getElementById('itemName').value,
         price: Number(document.getElementById('itemPrice').value) || 0,
