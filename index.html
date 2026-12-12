@@ -54,7 +54,7 @@
     .header-right {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
     }
 
     .summary {
@@ -73,6 +73,24 @@
       display: flex;
       align-items: center;
       justify-content: center;
+      color: var(--text);
+    }
+
+    .icon-btn.spinning {
+      opacity: 0.5;
+      pointer-events: none;
+    }
+
+    .ptr {
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      height: 0;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: height 0.15s ease;
     }
 
     .grid {
@@ -294,10 +312,12 @@
     <h1>ウィッシュリスト</h1>
     <div class="header-right">
       <div class="summary" id="summary">読み込み中...</div>
+      <button class="icon-btn" id="refreshBtn" onclick="loadItems()" title="更新">↻</button>
       <button class="icon-btn" onclick="openConfigModal()" title="接続設定">⚙️</button>
     </div>
   </header>
 
+  <div class="ptr" id="ptr"></div>
   <main class="grid" id="grid"></main>
 
   <!-- 編集モーダル -->
@@ -407,6 +427,8 @@
         openConfigModal();
         return;
       }
+      const refreshBtn = document.getElementById('refreshBtn');
+      refreshBtn.classList.add('spinning');
       try {
         document.getElementById('summary').textContent = '読み込み中...';
         const data = await callApi('GET');
@@ -414,8 +436,43 @@
       } catch (err) {
         document.getElementById('summary').textContent = 'エラー';
         alert(err.message);
+      } finally {
+        refreshBtn.classList.remove('spinning');
       }
     }
+
+    // 引っ張って更新（Pull-to-Refresh）
+    let ptrStartY = 0;
+    let ptrPulling = false;
+    const ptrEl = document.getElementById('ptr');
+
+    document.addEventListener('touchstart', (e) => {
+      if (window.scrollY <= 0 && !document.querySelector('.modal-backdrop.open')) {
+        ptrStartY = e.touches[0].clientY;
+        ptrPulling = true;
+      }
+    }, { passive: true });
+
+    document.addEventListener('touchmove', (e) => {
+      if (!ptrPulling) return;
+      const diff = e.touches[0].clientY - ptrStartY;
+      if (diff > 10 && window.scrollY <= 0) {
+        const h = Math.min(44, Math.round((diff - 10) * 0.5));
+        ptrEl.style.height = h + 'px';
+        ptrEl.textContent = diff > 70 ? '離して更新' : '引っ張って更新';
+      }
+    }, { passive: true });
+
+    document.addEventListener('touchend', (e) => {
+      if (!ptrPulling) return;
+      const diff = e.changedTouches[0].clientY - ptrStartY;
+      ptrPulling = false;
+      ptrEl.style.height = '0';
+      ptrEl.textContent = '';
+      if (diff > 70 && window.scrollY <= 0) {
+        loadItems();
+      }
+    });
 
     function formatYen(n) {
       return '¥' + Number(n || 0).toLocaleString('ja-JP');
